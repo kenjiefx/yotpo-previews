@@ -1,0 +1,28 @@
+{
+  "name": "yotpo-previews",
+  "version": "1.0.0",
+  "description": "This is a personal project for reproducing and testing issues with Yotpo widgets. This repository is not owned by, affiliated with, or endorsed by Yotpo.",
+  "main": "app.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "start": "node app.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kenjiefx/yotpo-previews.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/kenjiefx/yotpo-previews/issues"
+  },
+  "homepage": "https://github.com/kenjiefx/yotpo-previews#readme",
+  "devDependencies": {
+    "express": "^5.2.1"
+  }
+}
