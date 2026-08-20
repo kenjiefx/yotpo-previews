@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests;"
+    />
+    <title>Case 4 - Yotpo Widget with Content Security Policy (CSP)</title>
+  </head>
+  <body>
+    <h1>Yotpo Widget with Content Security Policy (CSP)</h1>
+    <h3>Case 4: Widget Loaded Within an Iframe in the Context</h3>
+    <p>
+      In Scenario 4, the parent document enforces a strict
+      <code>script-src 'self'</code>
+      policy, but delegates the Yotpo widget rendering to an isolated iframe.
+    </p>
+    <p>
+      The widget succeeds because <code>iframe.js</code> creates an iframe
+      pointing to an external standalone document (<code
+        >reviews-widget.html</code
+      >
+      and <code>star-ratings-widget.html</code>).
+    </p>
+    <p>
+      This creates a separate browsing context that does not inherit the
+      parent's strict CSP.
+    </p>
+    <p>
+      The child document defines its own policy permitting
+      <code>cdn-widgetsrepository.yotpo.com</code>, allowing the Yotpo script to
+      execute without compromising the main site's security.
+    </p>
+    <hr />
+    <p>Star Ratings Widget (iframe)</p>
+    <div id="iframe-container-star-ratings"></div>
+    <hr />
+    <p>Reviews Main Widget (iframe)</p>
+    <div id="iframe-container-reviews"></div>
+    <script src="iframe.js"></script>
+  </body>
+</html>

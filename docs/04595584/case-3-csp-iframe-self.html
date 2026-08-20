@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests;"
+    />
+    <title>Case 3 - Yotpo Widget with Content Security Policy (CSP)</title>
+  </head>
+  <body>
+    <h1>Yotpo Widget with Content Security Policy (CSP)</h1>
+    <h3>Case 3: Widget Loaded Within an Iframe in the Parent Context</h3>
+    <p>
+      In Scenario 3, the Yotpo widget is loaded within an iframe in the parent
+      document with Content Security Policy (CSP) restrictions that limit script
+      sources to 'self'. The external Yotpo script is blocked due to the strict
+      CSP, resulting in a failure to load the widget.
+    </p>
+    <p>
+      Because the Yotpo widget fetches assets from an external CDN, its domain
+      must be explicitly permitted by a Content Security Policy.
+    </p>
+    <pre>
+    &lt;meta http-equiv="Content-Security-Policy" content="script-src 'self' https://cdn-widgetsrepository.yotpo.com"&gt;
+    </pre>
+    <p>
+      Applying this policy to the parent document allows the widget to load, but
+      it renders a dynamically injected iframe redundant. Because same-origin
+      frames inherit the host's policy, this setup is functionally identical to
+      executing the widget directly in the main document and fails to preserve a
+      strict <code>script-src 'self'</code> environment.
+    </p>
+    <hr />
+    <p>Star Ratings Widget (iframe)</p>
+    <div id="iframe-container-star-ratings"></div>
+    <hr />
+    <p>Reviews Main Widget (iframe)</p>
+    <div id="iframe-container-reviews"></div>
+    <script>
+      function loadYotpoInIframe(
+        containerElementId,
+        widgetInstanceId,
+        productId,
+      ) {
+        // 1. Create the iframe element
+        const iframe = document.createElement("iframe");
+        iframe.title = "Yotpo Reviews";
+        iframe.style.width = "100%";
+        iframe.style.border = "none";
+
+        // Append iframe to the desired container in your main document
+        const container = document.getElementById(containerElementId);
+        if (!container) return;
+        container.appendChild(iframe);
+
+        // 2. Access the iframe's document
+        const iframeDoc =
+          iframe.contentDocument || iframe.contentWindow.document;
+
+        // 3. Write basic HTML structure to the iframe
+        iframeDoc.open();
+        iframeDoc.write(`
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+            <meta charset="UTF-8">
+            <style>body { margin: 0; padding: 0; }</style>
+        </head>
+        <body>
+            <div
+              class="yotpo-widget-instance"
+              data-yotpo-instance-id="${widgetInstanceId}"
+              data-yotpo-product-id="${productId}"
+            ></div>
+        </body>
+        </html>
+    `);
+        iframeDoc.close();
+
+        // 4. Inject the external script dynamically (Strict CSP Compliant)
+        const script = iframeDoc.createElement("script");
+        script.type = "text/javascript";
+        script.src =
+          "https://cdn-widgetsrepository.yotpo.com/v1/loader/guCmMycXfa5UirGjV0MNikcI5BlLx1G81NPdYTIU?languageCode=en";
+        script.async = true;
+
+        iframeDoc.head.appendChild(script);
+      }
+
+      // Example Usage: Call function after the DOM is ready
+      document.addEventListener("DOMContentLoaded", () => {
+        loadYotpoInIframe(
+          "iframe-container-star-ratings",
+          "639771",
+          "8253003268295",
+        );
+        loadYotpoInIframe(
+          "iframe-container-reviews",
+          "639772",
+          "8253003268295",
+        );
+      });
+    </script>
+  </body>
+</html>

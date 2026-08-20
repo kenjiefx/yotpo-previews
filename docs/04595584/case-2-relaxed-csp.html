@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self' https://*.yotpo.com; script-src 'self' 'unsafe-eval' https://*.yotpo.com; style-src 'self' 'unsafe-inline' https://*.yotpo.com; img-src 'self' data: https://*.yotpoapi.com;"
+    />
+    <title>Case 2 - Yotpo Widget with Content Security Policy (CSP)</title>
+    <script
+      type="text/javascript"
+      src="https://cdn-widgetsrepository.yotpo.com/v1/loader/KXTy837IH9UXPsGTQTpENEp8NdSwoukbcu5DfBYj?languageCode=en"
+      async=""
+    ></script>
+  </head>
+  <body>
+    <h1>Yotpo Widget with Content Security Policy (CSP)</h1>
+    <h3>Case 2: Widget Loaded Directly in Parent Context</h3>
+    <p>
+      In Scenario 2, the Yotpo widget is loaded directly in the parent document
+      with Content Security Policy (CSP) restrictions that limit script sources
+      to 'self' and https://*.yotpo.com. The external Yotpo script is allowed
+      due to the relaxed CSP, resulting in the widget loading successfully.
+    </p>
+    <hr />
+    <p>Star Ratings Widget</p>
+    <div
+      class="yotpo-widget-instance"
+      data-yotpo-instance-id="1287691"
+      data-yotpo-product-id="TEST_1"
+    ></div>
+    <hr />
+    <p>Reviews Main Widget</p>
+    <div
+      class="yotpo-widget-instance"
+      data-yotpo-instance-id="1287673"
+      data-yotpo-product-id="TEST_1"
+    ></div>
+  </body>
+</html>
