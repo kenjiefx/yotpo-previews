@@ -1,0 +1,502 @@
+<!doctype html>
+<!--
+  Yotpo + cookie consent: example implementation
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>04660896 - Yotpo Cookies Integration</title>
+  </head>
+  <body>
+    <!--
+      Consent banner. Shown only while the visitor has not made a choice yet.
+      The button IDs are used by the script below.
+    -->
+    <div
+      class="cookie-banner"
+      id="cookie_banner"
+      role="dialog"
+      aria-label="Cookie consent"
+    >
+      <div class="cookie-banner__icon" aria-hidden="true">🍪</div>
+      <div class="cookie-banner__text">
+        <p class="cookie-banner__title">Accept cookies?</p>
+        <p class="cookie-banner__desc">
+          We use cookies to improve your experience and measure how our reviews
+          and ratings are used.
+        </p>
+      </div>
+      <div class="cookie-banner__actions">
+        <button id="accept_cookie_no" class="cookie-btn cookie-btn--secondary">
+          No
+        </button>
+        <button id="accept_cookie_yes" class="cookie-btn cookie-btn--primary">
+          Yes
+        </button>
+      </div>
+    </div>
+
+    <!--
+      Cookie manager: shown once a choice exists, so the visitor can change it.
+      In a real site this would typically live in your footer or privacy page.
+      Only one of the two buttons is visible at a time (see renderConsentUi).
+    -->
+    <div
+      class="cookie-manager"
+      id="cookie_manager"
+      role="region"
+      aria-label="Cookie preferences"
+    >
+      <span class="cookie-manager__status">
+        <span
+          >You have chosen to
+          <strong id="cookie_preference"></strong> cookies.</span
+        >
+      </span>
+      <button
+        id="cookie_accept_button"
+        class="cookie-manager__btn cookie-manager__btn--accept"
+      >
+        Accept
+      </button>
+      <button id="cookie_reject_button" class="cookie-manager__btn">
+        Reject
+      </button>
+    </div>
+
+    <!--
+      Yotpo widgets. Each placeholder div is filled in by the Yotpo loader.
+      Copy the exact embed code for your widgets from the Yotpo dashboard.
+    -->
+
+    <!-- Yotpo Star Ratings Widget -->
+    <p>Star ratings widget:</p>
+    <div
+      class="yotpo-widget-instance"
+      data-yotpo-instance-id="892034"
+      data-yotpo-product-id="9501875732766"
+      data-yotpo-cart-product-id="9501875732766"
+      data-yotpo-section-id="product"
+    ></div>
+
+    <!-- Yotpo Reviews Widget -->
+    <p>Reviews widget:</p>
+    <div
+      class="yotpo-widget-instance"
+      data-yotpo-instance-id="796898"
+      data-yotpo-product-id="9501875732766"
+    ></div>
+
+    <script type="text/javascript">
+      (() => {
+        "use strict";
+
+        /* ------------------------------------------------------------------
+         * Configuration
+         * ---------------------------------------------------------------- */
+
+        /** Your Yotpo store app key (the ID in the loader URL). */
+        const YOTPO_APP_KEY = "rbk60r5PMQ50GUNKKSYNCuYi21NeimddtLmEYN2V";
+
+        /** localStorage key where the visitor's choice is saved. */
+        const CONSENT_STORAGE_KEY = "accept_cookie";
+
+        /** Values stored under CONSENT_STORAGE_KEY. */
+        const CONSENT = { GRANTED: "yes", DENIED: "no" };
+
+        /**
+         * Delay before switching on analytics after a fresh "Yes", giving the
+         * loader time to finish initializing `yotpoWidgetsContainer`.
+         */
+        const ANALYTICS_START_DELAY_MS = 1000;
+
+        /** Names of cookies set by Yotpo and its tracker, used on opt-out. */
+        const YOTPO_COOKIE_PATTERNS = [
+          /^_sp_id\./, // Snowplow visitor ID
+          /^_sp_ses\./, // Snowplow session
+          /^yotpo/i,
+          /^_yotpo/i,
+          /^yt_/i,
+          /^pixel$/,
+          /^__apex_test__$/, // cookie-support probe
+        ];
+
+        /* ------------------------------------------------------------------
+         * Small DOM helpers
+         * ---------------------------------------------------------------- */
+
+        const byId = (id) => document.getElementById(id);
+        const setHidden = (id, hidden) => {
+          byId(id).hidden = hidden;
+        };
+
+        /* ------------------------------------------------------------------
+         * Consent storage
+         * localStorage can throw (private mode, blocked storage), so access
+         * is wrapped: if it fails we simply treat the visitor as undecided.
+         * ---------------------------------------------------------------- */
+
+        /** @returns {"yes" | "no" | null} The saved choice, or null if none. */
+        function getStoredConsent() {
+          try {
+            return localStorage.getItem(CONSENT_STORAGE_KEY);
+          } catch {
+            return null;
+          }
+        }
+
+        /** @param {"yes" | "no"} value */
+        function storeConsent(value) {
+          try {
+            localStorage.setItem(CONSENT_STORAGE_KEY, value);
+          } catch {
+            /* Storage unavailable: the choice only lasts for this page view. */
+          }
+        }
+
+        /* ------------------------------------------------------------------
+         * Yotpo
+         * ---------------------------------------------------------------- */
+
+        /**
+         * Injects the Yotpo widgets loader.
+         * @param {boolean} trackingEnabled
+         *   false adds `?disable_tracking=true`: widgets render, but no
+         *   cookies are set and no analytics events are sent.
+         */
+        function loadYotpo(trackingEnabled) {
+          const query = trackingEnabled ? "" : "?disable_tracking=true";
+          const script = document.createElement("script");
+          script.async = true;
+          script.src = `https://cdn-widgetsrepository.yotpo.com/v1/loader/${YOTPO_APP_KEY}${query}`;
+          document.head.appendChild(script);
+        }
+
+        /**
+         * Turns tracking on for a loader that started with it disabled, so
+         * the visitor does not need to reload after clicking "Yes".
+         * `yotpoWidgetsContainer` is a global created by the Yotpo loader.
+         */
+        function enableYotpoTracking() {
+          setTimeout(() => {
+            if (window.yotpoWidgetsContainer) {
+              window.yotpoWidgetsContainer.loadYotpoAnalytics();
+            }
+          }, ANALYTICS_START_DELAY_MS);
+        }
+
+        /** Domains a cookie may have been set on, e.g. shop.example.com. */
+        function getCookieDomains() {
+          const { hostname } = window.location;
+          const labels = hostname.split(".");
+          // "" = host-only cookie (no domain attribute)
+          const domains = ["", hostname, `.${hostname}`];
+          if (labels.length > 2) {
+            const rootDomain = labels.slice(-2).join(".");
+            domains.push(rootDomain, `.${rootDomain}`);
+          }
+          return domains;
+        }
+
+        /** Paths a cookie may have been set on: "/", "/a", "/a/b", ... */
+        function getCookiePaths() {
+          const paths = ["/"];
+          let current = "";
+          for (const segment of window.location.pathname.split("/")) {
+            if (!segment) continue;
+            current += `/${segment}`;
+            paths.push(current);
+          }
+          return paths;
+        }
+
+        /**
+         * Expires every Yotpo cookie visible to this page. A cookie is only
+         * removed if the domain and path match the ones it was set with,
+         * so each cookie is expired across all likely combinations.
+         */
+        function deleteYotpoCookies() {
+          const names = document.cookie
+            .split(";")
+            .map((cookie) => cookie.trim().split("=")[0]);
+          const domains = getCookieDomains();
+          const paths = getCookiePaths();
+
+          names
+            .filter((name) => YOTPO_COOKIE_PATTERNS.some((re) => re.test(name)))
+            .forEach((name) => {
+              for (const domain of domains) {
+                for (const path of paths) {
+                  const domainAttr = domain ? `; domain=${domain}` : "";
+                  document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=${path}${domainAttr}`;
+                }
+              }
+            });
+        }
+
+        /* ------------------------------------------------------------------
+         * Consent UI
+         * ---------------------------------------------------------------- */
+
+        /**
+         * Syncs the banner and the cookie manager with the current choice.
+         * @param {"yes" | "no" | null} consent  null = no choice made yet.
+         */
+        function renderConsentUi(consent) {
+          const hasChoice = consent !== null;
+          const granted = consent === CONSENT.GRANTED;
+
+          setHidden("cookie_banner", hasChoice);
+          setHidden("cookie_manager", !hasChoice);
+          // Offer the opposite action to whatever is currently chosen.
+          setHidden("cookie_accept_button", granted);
+          setHidden("cookie_reject_button", !granted);
+          byId("cookie_preference").textContent = granted ? "accept" : "reject";
+          // Drives the status dot color in CSS (see .cookie-manager)
+          byId("cookie_manager").dataset.consent = consent ?? "";
+        }
+
+        /* ------------------------------------------------------------------
+         * Wiring
+         * ---------------------------------------------------------------- */
+
+        // First-time visitor: "Yes" on the banner. Tracking is started in
+        // place, since the loader was injected with tracking disabled.
+        byId("accept_cookie_yes").addEventListener("click", () => {
+          storeConsent(CONSENT.GRANTED);
+          renderConsentUi(CONSENT.GRANTED);
+          enableYotpoTracking();
+        });
+
+        // First-time visitor: "No" on the banner. Nothing to start or stop.
+        byId("accept_cookie_no").addEventListener("click", () => {
+          storeConsent(CONSENT.DENIED);
+          renderConsentUi(CONSENT.DENIED);
+        });
+
+        // Returning visitor changes their mind. Reload so the loader starts
+        // again with the right tracking setting.
+        byId("cookie_accept_button").addEventListener("click", () => {
+          storeConsent(CONSENT.GRANTED);
+          location.reload();
+        });
+
+        byId("cookie_reject_button").addEventListener("click", () => {
+          storeConsent(CONSENT.DENIED);
+          deleteYotpoCookies();
+          location.reload();
+        });
+
+        /* ------------------------------------------------------------------
+         * Start
+         * ---------------------------------------------------------------- */
+
+        const consent = getStoredConsent();
+        loadYotpo(consent === CONSENT.GRANTED);
+        renderConsentUi(consent);
+      })();
+    </script>
+
+    <style>
+      .cookie-banner {
+        position: fixed;
+        left: 50%;
+        bottom: 24px;
+        transform: translateX(-50%);
+        z-index: 9999;
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        width: min(640px, calc(100% - 32px));
+        padding: 16px 20px;
+        box-sizing: border-box;
+        background: #ffffff;
+        color: #1f2430;
+        border: 1px solid #e5e7ee;
+        border-radius: 14px;
+        box-shadow:
+          0 12px 32px rgba(20, 24, 40, 0.16),
+          0 2px 6px rgba(20, 24, 40, 0.06);
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
+          Arial, sans-serif;
+        animation: cookie-in 0.35s ease-out;
+      }
+      .cookie-banner[hidden] {
+        display: none;
+      }
+      .cookie-banner__icon {
+        font-size: 28px;
+        line-height: 1;
+        flex-shrink: 0;
+      }
+      .cookie-banner__text {
+        flex: 1;
+        min-width: 0;
+      }
+      .cookie-banner__title {
+        margin: 0 0 2px;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .cookie-banner__desc {
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.45;
+        color: #5b6272;
+      }
+      .cookie-banner__actions {
+        display: flex;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+      .cookie-btn {
+        appearance: none;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        padding: 9px 18px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition:
+          background 0.15s,
+          border-color 0.15s,
+          transform 0.05s;
+      }
+      .cookie-btn:active {
+        transform: scale(0.97);
+      }
+      .cookie-btn:focus-visible {
+        outline: 3px solid rgba(37, 99, 235, 0.35);
+        outline-offset: 2px;
+      }
+      .cookie-btn--primary {
+        background: #2563eb;
+        border: 1px solid #2563eb;
+        color: #fff;
+      }
+      .cookie-btn--primary:hover {
+        background: #1d4fd0;
+        border-color: #1d4fd0;
+      }
+      .cookie-btn--secondary {
+        background: #fff;
+        border: 1px solid #cfd4df;
+        color: #1f2430;
+      }
+      .cookie-btn--secondary:hover {
+        background: #f3f5f9;
+        border-color: #b8bfce;
+      }
+      @keyframes cookie-in {
+        from {
+          opacity: 0;
+          transform: translate(-50%, 16px);
+        }
+        to {
+          opacity: 1;
+          transform: translate(-50%, 0);
+        }
+      }
+      @media (max-width: 520px) {
+        .cookie-banner {
+          flex-direction: column;
+          align-items: stretch;
+          gap: 14px;
+          bottom: 12px;
+        }
+        .cookie-banner__icon {
+          display: none;
+        }
+        .cookie-banner__actions .cookie-btn {
+          flex: 1;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .cookie-banner {
+          animation: none;
+        }
+      }
+
+      /* ---- Cookie manager: status strip shown after a choice is made ---- */
+      .cookie-manager {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 6px 14px;
+        padding: 10px 16px;
+        box-sizing: border-box;
+        background: #f6f8fc;
+        border-bottom: 1px solid #e5e7ee;
+        color: #5b6272;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
+          Arial, sans-serif;
+        font-size: 13px;
+        line-height: 1.4;
+      }
+      .cookie-manager[hidden],
+      .cookie-manager [hidden] {
+        display: none;
+      }
+      .cookie-manager__status {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      /* Dot shows the current choice: green = accepted, gray = rejected */
+      .cookie-manager__status::before {
+        content: "";
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #9aa1b2;
+        box-shadow: 0 0 0 3px rgba(154, 161, 178, 0.2);
+      }
+      .cookie-manager[data-consent="yes"] .cookie-manager__status::before {
+        background: #16a34a;
+        box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18);
+      }
+      .cookie-manager strong {
+        color: #1f2430;
+        font-weight: 600;
+      }
+      .cookie-manager__btn {
+        appearance: none;
+        font: inherit;
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 5px 14px;
+        border-radius: 999px;
+        background: #fff;
+        border: 1px solid #cfd4df;
+        color: #1f2430;
+        cursor: pointer;
+        transition:
+          background 0.15s,
+          border-color 0.15s,
+          color 0.15s;
+      }
+      .cookie-manager__btn:hover {
+        background: #f3f5f9;
+        border-color: #b8bfce;
+      }
+      .cookie-manager__btn:focus-visible {
+        outline: 3px solid rgba(37, 99, 235, 0.35);
+        outline-offset: 2px;
+      }
+      /* "Accept" is the encouraged action, so it gets the brand color */
+      .cookie-manager__btn--accept {
+        background: #2563eb;
+        border-color: #2563eb;
+        color: #fff;
+      }
+      .cookie-manager__btn--accept:hover {
+        background: #1d4fd0;
+        border-color: #1d4fd0;
+      }
+    </style>
+  </body>
+</html>
